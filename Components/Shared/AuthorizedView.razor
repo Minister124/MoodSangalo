@@ -1,0 +1,25 @@
+﻿@using MoodSangalo.Services
+@inject ISecurityService SecurityService
+@inject NavigationManager Navigation
+
+@if (SecurityService.IsAuthenticated)
+{
+    @ChildContent
+}
+else
+{
+@* Redirect to login *@
+@code {
+    protected override void OnInitialized()
+    {
+        if (!SecurityService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login", true);
+        }
+    }
+}
+}
+
+@code {
+    [Parameter] public RenderFragment ChildContent { get; set; } = default!;
+}

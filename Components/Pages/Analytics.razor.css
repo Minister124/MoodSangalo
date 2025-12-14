@@ -1,0 +1,117 @@
+.analytics {
+    animation: fadeIn var(--transition-base);
+}
+
+    .analytics h1 {
+        margin-bottom: var(--space-8);
+    }
+
+.stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--space-6);
+    margin-bottom: var(--space-10);
+}
+
+.stat-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: var(--space-6);
+    text-align: center;
+    transition: all var(--transition-base);
+}
+
+    .stat-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-lg);
+    }
+
+    .stat-card h3 {
+        font-size: var(--text-3xl);
+        color: var(--primary);
+        margin-bottom: var(--space-2);
+    }
+
+    .stat-card p {
+        color: var(--text-tertiary);
+        font-size: var(--text-sm);
+        margin: 0;
+    }
+
+.mood-distribution {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: var(--space-8);
+}
+
+    .mood-distribution h2 {
+        margin-bottom: var(--space-6);
+        font-size: var(--text-2xl);
+    }
+
+.mood-bars {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.mood-bar {
+    display: grid;
+    grid-template-columns: 100px 1fr 60px;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+    .mood-bar > span:first-child {
+        font-weight: var(--font-semibold);
+        color: var(--text-primary);
+    }
+
+    .mood-bar > span:last-child {
+        text-align: right;
+        font-weight: var(--font-semibold);
+        color: var(--text-primary);
+    }
+
+.bar-container {
+    height: 40px;
+    background-color: var(--bg-tertiary);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    border: 1px solid var(--border-secondary);
+}
+
+.bar {
+    height: 100%;
+    border-radius: var(--radius-full);
+    transition: width var(--transition-slow);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: var(--space-3);
+}
+
+    .bar.positive {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    }
+
+    .bar.neutral {
+        background: linear-gradient(90deg, #8b5cf6 0%, #7c3aed 100%);
+    }
+
+    .bar.negative {
+        background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+    }
+
+@media (max-width: 768px) {
+    .mood-bar {
+        grid-template-columns: 80px 1fr 50px;
+        gap: var(--space-2);
+    }
+
+        .mood-bar > span:first-child {
+            font-size: var(--text-sm);
+        }
+}

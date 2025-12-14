@@ -1,0 +1,224 @@
+﻿@using Markdig
+@inject IJSRuntime JS
+
+<div class="markdown-editor">
+    <div class="editor-toolbar">
+        <button type="button" @onclick='() => WrapSelection("**", "**")' title="Bold">
+            <strong>B</strong>
+        </button>
+        <button type="button" @onclick='() => WrapSelection("_", "_")' title="Italic">
+            <em>I</em>
+        </button>
+        <button type="button" @onclick='() => InsertAtStart("# ")' title="Heading">
+            H
+        </button>
+        <button type="button" @onclick='() => InsertAtStart("- ")' title="List">
+            ≡
+        </button>
+        <button type="button" @onclick='() => WrapSelection("[", "](url)")' title="Link">
+            🔗
+        </button>
+
+        <div class="toolbar-divider"></div>
+
+        <button type="button" @onclick="TogglePreview" class="btn-preview">
+            @(showPreview ? "Edit" : "Preview")
+        </button>
+    </div>
+
+    <div class="editor-content">
+        @if (!showPreview)
+        {
+            <textarea @ref="textareaRef"
+                      id="markdownTextarea"
+                      @bind="CurrentContent"
+                      @bind:event="oninput"
+                      placeholder="Write your thoughts here... (Supports Markdown)"
+                      rows="15"></textarea>
+        }
+        else
+        {
+            <div class="markdown-preview">
+                @((MarkupString)GetRenderedMarkdown())
+            </div>
+        }
+    </div>
+
+    <div class="editor-footer">
+        <small class="word-count">@wordCount words</small>
+        @if (!string.IsNullOrWhiteSpace(Content))
+        {
+            <small class="character-count">@Content.Length characters</small>
+        }
+    </div>
+</div>
+@code {
+    [Parameter] public string Content { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ContentChanged { get; set; }
+
+    private ElementReference textareaRef;
+    private bool showPreview = false;
+    private int wordCount = 0;
+
+    // Property wrapper used by @bind to centralize side-effects (word count + callback)
+    private string CurrentContent
+    {
+        get => Content;
+        set
+        {
+            var newValue = value ?? string.Empty;
+            if (Content == newValue) return;
+            Content = newValue;
+            UpdateWordCount();
+            _ = ContentChanged.InvokeAsync(Content);
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        UpdateWordCount();
+    }
+
+    private void UpdateWordCount()
+    {
+        if (string.IsNullOrWhiteSpace(Content))
+        {
+            wordCount = 0;
+            return;
+        }
+
+        wordCount = Content.Split(new[] { ' ', '\t', '\n', '\r' },
+            StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    private async Task WrapSelection(string before, string after)
+    {
+        try
+        {
+            // Get current selection using JavaScript
+            var selection = await JS.InvokeAsync<string>("eval",
+                @"(() => {
+                    const textarea = document.getElementById('markdownTextarea');
+                    const start = textarea.selectionStart;
+                    const end = textarea.selectionEnd;
+                    const text = textarea.value;
+                    const selectedText = text.substring(start, end);
+                    return JSON.stringify({ start, end, selectedText, fullText: text });
+                })()");
+
+            var data = System.Text.Json.JsonSerializer.Deserialize<SelectionData>(selection);
+
+            if (data != null)
+            {
+                string wrappedText;
+                if (string.IsNullOrEmpty(data.selectedText))
+                {
+                    // No selection - insert placeholder
+                    wrappedText = before + "text" + after;
+                }
+                else
+                {
+                    // Wrap selected text
+                    wrappedText = before + data.selectedText + after;
+                }
+
+                // Build new content
+                var newContent = data.fullText.Substring(0, data.start) +
+                                wrappedText +
+                                data.fullText.Substring(data.end);
+
+                Content = newContent;
+                await ContentChanged.InvokeAsync(Content);
+                UpdateWordCount();
+
+                // Set cursor position after inserted text
+                var newPosition = data.start + wrappedText.Length;
+                await JS.InvokeVoidAsync("eval",
+                    $@"document.getElementById('markdownTextarea').setSelectionRange({newPosition}, {newPosition})");
+            }
+        }
+        catch
+        {
+            // Fallback if JS fails
+            Content += before + "text" + after;
+            await ContentChanged.InvokeAsync(Content);
+            UpdateWordCount();
+        }
+    }
+
+    private async Task InsertAtStart(string prefix)
+    {
+        try
+        {
+            var selection = await JS.InvokeAsync<string>("eval",
+                @"(() => {
+                    const textarea = document.getElementById('markdownTextarea');
+                    const start = textarea.selectionStart;
+                    const text = textarea.value;
+                    const lines = text.split('\n');
+                    let currentPos = 0;
+                    let lineIndex = 0;
+
+                    for (let i = 0; i < lines.length; i++) {
+                        if (currentPos + lines[i].length >= start) {
+                            lineIndex = i;
+                            break;
+                        }
+                        currentPos += lines[i].length + 1;
+                    }
+
+                    return JSON.stringify({ lineIndex, lines, fullText: text, currentPos });
+                })()");
+
+            var data = System.Text.Json.JsonSerializer.Deserialize<LineData>(selection);
+
+            if (data != null && data.lines != null)
+            {
+                data.lines[data.lineIndex] = prefix + data.lines[data.lineIndex];
+                Content = string.Join("\n", data.lines);
+                await ContentChanged.InvokeAsync(Content);
+                UpdateWordCount();
+            }
+        }
+        catch
+        {
+            // Fallback
+            Content = prefix + Content;
+            await ContentChanged.InvokeAsync(Content);
+            UpdateWordCount();
+        }
+    }
+
+    private void TogglePreview()
+    {
+        showPreview = !showPreview;
+    }
+
+    private string GetRenderedMarkdown()
+    {
+        if (string.IsNullOrWhiteSpace(Content))
+            return "<p class='empty-preview'>Nothing to preview yet...</p>";
+
+        var pipeline = new MarkdownPipelineBuilder()
+            .UseAdvancedExtensions()
+            .Build();
+
+        return Markdown.ToHtml(Content, pipeline);
+    }
+
+    private class SelectionData
+    {
+        public int start { get; set; }
+        public int end { get; set; }
+        public string selectedText { get; set; } = "";
+        public string fullText { get; set; } = "";
+    }
+
+    private class LineData
+    {
+        public int lineIndex { get; set; }
+        public string[] lines { get; set; } = Array.Empty<string>();
+        public string fullText { get; set; } = "";
+        public int currentPos { get; set; }
+    }
+}

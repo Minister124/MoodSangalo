@@ -1,0 +1,67 @@
+﻿<div class="search-bar">
+    <div class="search-input-wrapper">
+        <span class="search-icon">🔍</span>
+        <input type="text"
+               @bind="CurrentSearchText"
+               @bind:event="oninput"
+               placeholder="Search entries by title or content..."
+               class="search-input" />
+
+        @if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            <button type="button" class="clear-btn" @onclick="ClearSearch">
+                ✕
+            </button>
+        }
+    </div>
+</div>
+@code {
+    @implements IDisposable
+
+    [Parameter] public string SearchText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> OnSearchChanged { get; set; }
+    [Parameter] public int DebounceMs { get; set; } = 300;
+
+    private string searchText = string.Empty;
+    private System.Threading.Timer? debounceTimer;
+
+    protected override void OnParametersSet()
+    {
+        // Update backing field without firing debounce/notifications.
+        searchText = SearchText ?? string.Empty;
+    }
+
+    // Bound property used instead of attaching a second oninput handler.
+    private string CurrentSearchText
+    {
+        get => searchText;
+        set
+        {
+            if (searchText == value) return;
+            searchText = value ?? string.Empty;
+
+            debounceTimer?.Dispose();
+            debounceTimer = new System.Threading.Timer(_ =>
+            {
+                // marshal back to the renderer thread and invoke callback
+                InvokeAsync(async () =>
+                {
+                    await OnSearchChanged.InvokeAsync(searchText);
+                });
+            }, null, DebounceMs, System.Threading.Timeout.Infinite);
+        }
+    }
+
+    private async Task ClearSearch()
+    {
+        // Clear immediately and notify parent right away.
+        debounceTimer?.Dispose();
+        searchText = string.Empty;
+        await OnSearchChanged.InvokeAsync(searchText);
+    }
+
+    public void Dispose()
+    {
+        debounceTimer?.Dispose();
+    }
+}

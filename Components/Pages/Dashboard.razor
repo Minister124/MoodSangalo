@@ -1,0 +1,86 @@
+﻿@page "/"
+@using MoodSangalo.Services
+@inject IJournalService JournalService
+@inject ISecurityService SecurityService
+@inject IStreakService StreakService
+@inject NavigationManager Navigation
+
+<div class="dashboard">
+    <div class="welcome-section">
+        <h1>Welcome Back!</h1>
+        <p>@DateTime.Now.ToString("dddd, MMMM dd, yyyy")</p>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">🔥</div>
+            <div class="stat-content">
+                <h3>@currentStreak</h3>
+                <p>Current Streak</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">📝</div>
+            <div class="stat-content">
+                <h3>@totalEntries</h3>
+                <p>Total Entries</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">⭐</div>
+            <div class="stat-content">
+                <h3>@longestStreak</h3>
+                <p>Longest Streak</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="quick-actions">
+        <a href="/entry" class="btn btn-primary btn-lg">
+            ✏️ Create Today's Entry
+        </a>
+    </div>
+</div>
+
+
+@code {
+    private int currentStreak = 0;
+    private int longestStreak = 0;
+    private int totalEntries = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Check authentication status
+            var hasPassword = await SecurityService.HasPasswordAsync();
+
+            if (!hasPassword)
+            {
+                // First time - no password set, go to setup
+                Navigation.NavigateTo("/login", true);
+                return;
+            }
+
+            if (!SecurityService.IsAuthenticated)
+            {
+                // Password exists but not authenticated
+                Navigation.NavigateTo("/login", true);
+                return;
+            }
+
+            // User is authenticated - load data
+            currentStreak = await StreakService.GetCurrentStreakAsync();
+            longestStreak = await StreakService.GetLongestStreakAsync();
+            totalEntries = await JournalService.GetTotalEntriesCountAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error in Dashboard: {ex.Message}");
+            // Fallback to login
+            Navigation.NavigateTo("/login", true);
+        }
+    }
+}

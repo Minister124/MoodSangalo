@@ -1,0 +1,97 @@
+﻿@using MoodSangalo.Data.Models
+@inject Services.IMoodService MoodService
+
+
+<div class="mood-selector">
+    <h4>How are you feeling?</h4>
+
+    @foreach (var category in Enum.GetValues<MoodCategory>())
+    {
+        <div class="mood-category">
+            <h5>@category</h5>
+            <div class="mood-grid">
+                @foreach (var mood in GetMoodsByCategory(category))
+                {
+                    <button type="button"
+                            class="mood-btn @GetMoodClass(mood.Id)"
+                            @onclick="() => ToggleMood(mood.Id)">
+                        <span class="mood-emoji">@mood.Emoji</span>
+                        <span class="mood-name">@mood.Name</span>
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+
+@code {
+    [Parameter] public List<int> SelectedMoodIds { get; set; } = new();
+    [Parameter] public int? PrimaryMoodId { get; set; }
+    [Parameter] public EventCallback<List<int>> OnMoodsChanged { get; set; }
+    [Parameter] public EventCallback<int> OnPrimaryChanged { get; set; }
+
+    private List<Mood> allMoods = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        allMoods = await MoodService.GetAllMoodsAsync();
+    }
+
+    private List<Mood> GetMoodsByCategory(MoodCategory category)
+    {
+        return allMoods.Where(m => m.Category == category).ToList();
+    }
+
+    private void ToggleMood(int moodId)
+    {
+        if (SelectedMoodIds.Contains(moodId))
+        {
+            // DESELECT MOOD
+            SelectedMoodIds.Remove(moodId);
+
+            // If removing the primary mood, reassign primary
+            if (PrimaryMoodId == moodId)
+            {
+                if (SelectedMoodIds.Any())
+                {
+                    // Set the first remaining mood as primary
+                    PrimaryMoodId = SelectedMoodIds.First();
+                    OnPrimaryChanged.InvokeAsync(PrimaryMoodId.Value);
+                }
+                else
+                {
+                    // No moods left, clear primary
+                    PrimaryMoodId = null;
+                }
+            }
+        }
+        else if (SelectedMoodIds.Count < 3)
+        {
+            // ADD MOOD
+            SelectedMoodIds.Add(moodId);
+
+            // If no primary mood set, make this one primary
+            if (!PrimaryMoodId.HasValue)
+            {
+                PrimaryMoodId = moodId;
+                OnPrimaryChanged.InvokeAsync(PrimaryMoodId.Value);
+            }
+        }
+        else
+        {
+            // Already have 3 moods selected - cannot add more
+            // Do nothing or show message
+            return;
+        }
+
+        OnMoodsChanged.InvokeAsync(SelectedMoodIds);
+    }
+
+    private string GetMoodClass(int moodId)
+    {
+        if (moodId == PrimaryMoodId) return "primary";
+        if (SelectedMoodIds.Contains(moodId)) return "selected";
+        return "";
+    }
+}

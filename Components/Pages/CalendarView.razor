@@ -1,0 +1,298 @@
+﻿@page "/calendar"
+@using MoodSangalo.Data.Models
+@using MoodSangalo.Services
+@inject IJournalService JournalService
+@inject ISecurityService SecurityService
+@inject NavigationManager Navigation
+
+
+<div class="calendar-view">
+    <div class="calendar-header">
+        <h1>Calendar</h1>
+        <div class="month-navigation">
+            <button class="btn btn-ghost" @onclick="PreviousMonth">←</button>
+            <h2>@currentDate.ToString("MMMM yyyy")</h2>
+            <button class="btn btn-ghost" @onclick="NextMonth">→</button>
+        </div>
+    </div>
+    
+    <div class="calendar-grid">
+        <div class="calendar-weekdays">
+            <div class="weekday">Sun</div>
+            <div class="weekday">Mon</div>
+            <div class="weekday">Tue</div>
+            <div class="weekday">Wed</div>
+            <div class="weekday">Thu</div>
+            <div class="weekday">Fri</div>
+            <div class="weekday">Sat</div>
+        </div>
+        
+        <div class="calendar-days">
+            @foreach (var day in GetCalendarDays())
+            {
+                <div class="calendar-day @GetDayClass(day)" @onclick="() => SelectDay(day)">
+                    <span class="day-number">@day.Day</span>
+                    @if (HasEntry(day))
+                    {
+                        var entry = GetEntry(day);
+                        if (entry != null && entry.EntryMoods.Any())
+                        {
+                            <div class="day-indicator">
+                                @{
+                                    var primaryMood = entry.EntryMoods.FirstOrDefault(em => em.IsPrimary)?.Mood;
+                                }
+                                @if (primaryMood != null)
+                                {
+                                    <span class="mood-dot" style="background-color: @GetMoodColor(primaryMood.Category)"></span>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    </div>
+    
+    @if (showEntryModal && selectedEntry != null)
+    {
+        <div class="modal-overlay" @onclick="CloseModal">
+            <div class="modal-content entry-modal" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>@selectedDate?.ToString("MMMM dd, yyyy")</h3>
+                    <button class="btn-close" @onclick="CloseModal">✕</button>
+                </div>
+                
+                @if (!string.IsNullOrWhiteSpace(selectedEntry.Title))
+                {
+                    <h4 class="entry-title">@selectedEntry.Title</h4>
+                }
+                
+                <div class="preview-moods">
+                    @foreach (var entryMood in selectedEntry.EntryMoods)
+                    {
+                        <span class="mood-badge @(entryMood.IsPrimary ? "primary" : "")">
+                            @entryMood.Mood.Emoji @entryMood.Mood.Name
+                        </span>
+                    }
+                </div>
+                
+                @if (selectedEntry.Tags.Any())
+                {
+                    <div class="entry-tags">
+                        @foreach (var tag in selectedEntry.Tags)
+                        {
+                            <span class="tag-badge" style="border-color: @tag.Color">@tag.Name</span>
+                        }
+                    </div>
+                }
+                
+                <div class="entry-content">
+                    @((MarkupString)GetRenderedMarkdown(selectedEntry.Content))
+                </div>
+                
+                <div class="preview-stats">
+                    <small>@selectedEntry.WordCount words</small>
+                    <small>Updated @selectedEntry.UpdatedAt.ToShortDateString()</small>
+                </div>
+                
+                <div class="modal-actions">
+                    <button class="btn btn-primary" @onclick="EditSelectedEntry">Edit Entry</button>
+                    <button class="btn btn-secondary" @onclick="CloseModal">Close</button>
+                </div>
+            </div>
+        </div>
+    }
+    else if (showEntryModal && selectedDate.HasValue)
+    {
+        <div class="modal-overlay" @onclick="CloseModal">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <div class="modal-header">
+                    <h3>@selectedDate.Value.ToString("MMMM dd, yyyy")</h3>
+                    <button class="btn-close" @onclick="CloseModal">✕</button>
+                </div>
+                
+                <div class="no-entry-message">
+                    <p>No entry for this day</p>
+                    <button class="btn btn-primary" @onclick="CreateNewEntry">Create Entry</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private DateTime currentDate = DateTime.Now;
+    private DateOnly? selectedDate = null;
+    private JournalEntry? selectedEntry = null;
+    private Dictionary<DateOnly, JournalEntry> entriesMap = new();
+    private bool showEntryModal = false;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        // Check authentication status
+            var hasPassword = await SecurityService.HasPasswordAsync();
+
+            if (!hasPassword)
+            {
+                // First time - no password set, go to setup
+                Navigation.NavigateTo("/login", true);
+                return;
+            }
+
+            if (!SecurityService.IsAuthenticated)
+            {
+                // Password exists but not authenticated
+                Navigation.NavigateTo("/login", true);
+                return;
+            }
+
+        await LoadMonthEntries();
+    }
+    
+    private async Task LoadMonthEntries()
+    {
+        var startDate = new DateOnly(currentDate.Year, currentDate.Month, 1);
+        var endDate = startDate.AddMonths(1).AddDays(-1);
+        
+        var allEntries = await JournalService.GetEntriesAsync(1, 100);
+        
+        entriesMap = allEntries
+            .Where(e => e.Date >= startDate && e.Date <= endDate)
+            .ToDictionary(e => e.Date);
+    }
+    
+    private List<DateOnly> GetCalendarDays()
+    {
+        var days = new List<DateOnly>();
+        var firstDay = new DateOnly(currentDate.Year, currentDate.Month, 1);
+        var lastDay = firstDay.AddMonths(1).AddDays(-1);
+        
+        var startDayOfWeek = (int)firstDay.DayOfWeek;
+        for (int i = startDayOfWeek - 1; i >= 0; i--)
+        {
+            days.Add(firstDay.AddDays(-i - 1));
+        }
+        
+        for (var day = firstDay; day <= lastDay; day = day.AddDays(1))
+        {
+            days.Add(day);
+        }
+        
+        var remainingDays = 7 - (days.Count % 7);
+        if (remainingDays < 7)
+        {
+            for (int i = 1; i <= remainingDays; i++)
+            {
+                days.Add(lastDay.AddDays(i));
+            }
+        }
+        
+        return days;
+    }
+    
+    private string GetDayClass(DateOnly day)
+    {
+        var classes = new List<string>();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        
+        if (day.Month != currentDate.Month)
+            classes.Add("other-month");
+        
+        if (day == today)
+            classes.Add("today");
+        
+        if (HasEntry(day))
+            classes.Add("has-entry");
+        
+        if (day == selectedDate)
+            classes.Add("selected");
+        
+        // DISABLE FUTURE DATES
+        if (day > today)
+            classes.Add("future-date");
+        
+        return string.Join(" ", classes);
+    }
+    
+    private bool HasEntry(DateOnly day)
+    {
+        return entriesMap.ContainsKey(day);
+    }
+    
+    private JournalEntry? GetEntry(DateOnly day)
+    {
+        return entriesMap.GetValueOrDefault(day);
+    }
+    
+    private string GetMoodColor(MoodCategory category)
+    {
+        return category switch
+        {
+            MoodCategory.Positive => "#10b981",
+            MoodCategory.Neutral => "#8b5cf6",
+            MoodCategory.Negative => "#ef4444",
+            _ => "#6366f1"
+        };
+    }
+    
+    private async Task SelectDay(DateOnly day)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        
+        // BLOCK FUTURE DATES
+        if (day > today)
+            return;
+        
+        selectedDate = day;
+        selectedEntry = GetEntry(day);
+        showEntryModal = true;
+    }
+    
+    private void CloseModal()
+    {
+        showEntryModal = false;
+        selectedDate = null;
+        selectedEntry = null;
+    }
+    
+    private async Task PreviousMonth()
+    {
+        currentDate = currentDate.AddMonths(-1);
+        CloseModal();
+        await LoadMonthEntries();
+    }
+    
+    private async Task NextMonth()
+    {
+        currentDate = currentDate.AddMonths(1);
+        CloseModal();
+        await LoadMonthEntries();
+    }
+    
+    private void EditSelectedEntry()
+    {
+        if (selectedDate.HasValue)
+        {
+            Navigation.NavigateTo($"/entry/{selectedDate.Value:yyyy-MM-dd}");
+        }
+    }
+    
+    private void CreateNewEntry()
+    {
+        if (selectedDate.HasValue)
+        {
+            Navigation.NavigateTo($"/entry/{selectedDate.Value:yyyy-MM-dd}");
+        }
+    }
+    
+    private string GetRenderedMarkdown(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return "<p>No content</p>";
+        
+        var pipeline = new Markdig.MarkdownPipelineBuilder()
+            .Build();
+        
+        return Markdig.Markdown.ToHtml(content, pipeline);
+    }
+}

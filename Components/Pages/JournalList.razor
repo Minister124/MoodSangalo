@@ -1,0 +1,205 @@
+﻿@page "/journal"
+@using MoodSangalo.Data.Models
+@using MoodSangalo.Services
+@inject IJournalService JournalService
+@inject ISecurityService SecurityService
+@inject ISearchService SearchService
+@inject NavigationManager Navigation
+
+<div class="journal-list">
+    <div class="list-header">
+        <h1>Journal Entries</h1>
+        <a href="/entry" class="btn btn-primary">+ New Entry</a>
+    </div>
+    
+    <SearchBar SearchText="@searchText" OnSearchChanged="HandleSearch" />
+    
+    @if (isLoading)
+    {
+        <div class="loading-state">
+            <p>Loading entries...</p>
+        </div>
+    }
+    else if (!entries.Any())
+    {
+        <div class="empty-state">
+            <h3>No entries found</h3>
+            <p>@(string.IsNullOrWhiteSpace(searchText) ? "Start journaling by creating your first entry!" : "Try adjusting your search")</p>
+            <a href="/entry" class="btn btn-primary">Create First Entry</a>
+        </div>
+    }
+    else
+    {
+        <div class="entries-grid">
+            @foreach (var entry in entries)
+            {
+                <div class="entry-card" @onclick="() => NavigateToEntry(entry.Date)">
+                    <div class="entry-card-header">
+                        <span class="entry-date">@entry.Date.ToString("MMM dd, yyyy")</span>
+                        @if (entry.Category != null)
+                        {
+                            <span class="entry-category">@entry.Category.Icon @entry.Category.Name</span>
+                        }
+                    </div>
+                    
+                    @if (!string.IsNullOrWhiteSpace(entry.Title))
+                    {
+                        <h3 class="entry-title">@entry.Title</h3>
+                    }
+                    
+                    <div class="entry-moods">
+                        @foreach (var entryMood in entry.EntryMoods.Take(3))
+                        {
+                            <span class="mood-emoji" title="@entryMood.Mood.Name">
+                                @entryMood.Mood.Emoji
+                            </span>
+                        }
+                    </div>
+                    
+                    <p class="entry-excerpt">@GetExcerpt(entry.Content)</p>
+                    
+                    @if (entry.Tags.Any())
+                    {
+                        <div class="entry-tags">
+                            @foreach (var tag in entry.Tags.Take(3))
+                            {
+                                <span class="tag-badge" style="border-color: @tag.Color">
+                                    @tag.Name
+                                </span>
+                            }
+                            @if (entry.Tags.Count > 3)
+                            {
+                                <span class="tag-more">+@(entry.Tags.Count - 3)</span>
+                            }
+                        </div>
+                    }
+                    
+                    <div class="entry-footer">
+                        <small>@entry.WordCount words</small>
+                        <small>@entry.UpdatedAt.ToShortDateString()</small>
+                    </div>
+                </div>
+            }
+        </div>
+        
+        @if (totalPages > 1)
+        {
+            <div class="pagination">
+                <button class="btn btn-secondary" 
+                        @onclick="PreviousPage" 
+                        disabled="@(currentPage == 1)">
+                    ← Previous
+                </button>
+                
+                <span class="page-info">
+                    Page @currentPage of @totalPages
+                </span>
+                
+                <button class="btn btn-secondary" 
+                        @onclick="NextPage" 
+                        disabled="@(currentPage == totalPages)">
+                    Next →
+                </button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<JournalEntry> entries = new();
+    private string searchText = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 9;
+    private int totalEntries = 0;
+    private int totalPages = 0;
+    private bool isLoading = true;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        // Check authentication status
+        var hasPassword = await SecurityService.HasPasswordAsync();
+
+        if (!hasPassword)
+        {
+            // First time - no password set, go to setup
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        if (!SecurityService.IsAuthenticated)
+        {
+            // Password exists but not authenticated
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        await LoadEntries();
+    }
+    
+    private async Task LoadEntries()
+    {
+        isLoading = true;
+        
+        try
+        {
+            if (string.IsNullOrWhiteSpace(searchText))
+            {
+                entries = await JournalService.GetEntriesAsync(currentPage, pageSize);
+                totalEntries = await JournalService.GetTotalEntriesCountAsync();
+            }
+            else
+            {
+                var filters = new SearchFilters { SearchText = searchText };
+                entries = await SearchService.SearchEntriesAsync(filters, currentPage, pageSize);
+                totalEntries = await SearchService.GetSearchResultsCountAsync(filters);
+            }
+            
+            totalPages = (int)Math.Ceiling((double)totalEntries / pageSize);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    
+    private async Task HandleSearch(string search)
+    {
+        searchText = search;
+        currentPage = 1;
+        await LoadEntries();
+    }
+    
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadEntries();
+        }
+    }
+    
+    private async Task NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            await LoadEntries();
+        }
+    }
+    
+    private void NavigateToEntry(DateOnly date)
+    {
+        Navigation.NavigateTo($"/entry/{date:yyyy-MM-dd}");
+    }
+    
+    private string GetExcerpt(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return "No content";
+        
+        var plainText = System.Text.RegularExpressions.Regex.Replace(content, @"[#*_\[\]()]", "");
+        return plainText.Length > 150 
+            ? plainText.Substring(0, 150) + "..." 
+            : plainText;
+    }
+}

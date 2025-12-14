@@ -1,0 +1,178 @@
+﻿@page "/settings"
+@using MoodSangalo.Services
+@inject ISecurityService SecurityService
+@inject NavigationManager Navigation
+@inject ISecurityService SecurityService
+
+<div class="settings">
+    <h1>Settings</h1>
+
+    <!-- Theme Section -->
+    <div class="settings-section">
+        <h2>🎨 Appearance</h2>
+        <div class="setting-item">
+            <div>
+                <strong>Theme</strong>
+                <p>Choose your preferred color theme</p>
+            </div>
+            <div class="theme-buttons">
+                <button class="theme-btn" onclick="window.themeManager.setTheme('dark')">
+                    🌙 Dark
+                </button>
+                <button class="theme-btn" onclick="window.themeManager.setTheme('light')">
+                    ☀️ Light
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Security Section -->
+    <div class="settings-section">
+        <h2>🔒 Security</h2>
+        <div class="setting-item">
+            <div>
+                <strong>Change Password</strong>
+                <p>Update your app password</p>
+            </div>
+            <button class="btn btn-secondary" @onclick="ShowChangePassword">
+                Change
+            </button>
+        </div>
+    </div>
+
+    <!-- About Section -->
+    <div class="settings-section">
+        <h2>ℹ️ About</h2>
+        <div class="setting-item">
+            <div>
+                <strong>MoodSangalo</strong>
+                <p>Version 1.0.0</p>
+                <p class="text-muted">Your personal journaling companion</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Logout -->
+    <div class="settings-section">
+        <button class="btn btn-ghost" style="color: var(--danger); width: 100%;" @onclick="Logout">
+            🚪 Lock App
+        </button>
+    </div>
+
+    @if (showPasswordDialog)
+    {
+        <div class="modal-overlay" @onclick="HidePasswordDialog">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <h3>Change Password</h3>
+
+                @if (passwordError != null)
+                {
+                    <div class="alert alert-error">@passwordError</div>
+                }
+
+                <div class="form-group">
+                    <label>Current Password</label>
+                    <input type="password" @bind="oldPassword" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>New Password</label>
+                    <input type="password" @bind="newPassword" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label>Confirm New Password</label>
+                    <input type="password" @bind="confirmNewPassword" class="form-control" />
+                </div>
+
+                <div class="modal-actions">
+                    <button class="btn btn-primary" @onclick="ChangePassword">Change</button>
+                    <button class="btn btn-secondary" @onclick="HidePasswordDialog">Cancel</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool showPasswordDialog = false;
+    private string oldPassword = string.Empty;
+    private string newPassword = string.Empty;
+    private string confirmNewPassword = string.Empty;
+    private string? passwordError = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check authentication status
+        var hasPassword = await SecurityService.HasPasswordAsync();
+
+        if (!hasPassword)
+        {
+            // First time - no password set, go to setup
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        if (!SecurityService.IsAuthenticated)
+        {
+            // Password exists but not authenticated
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+    }
+
+    private void ShowChangePassword()
+    {
+        showPasswordDialog = true;
+        passwordError = null;
+        oldPassword = string.Empty;
+        newPassword = string.Empty;
+        confirmNewPassword = string.Empty;
+    }
+
+    private void HidePasswordDialog()
+    {
+        showPasswordDialog = false;
+    }
+
+    private async Task ChangePassword()
+    {
+        passwordError = null;
+
+        if (string.IsNullOrWhiteSpace(newPassword))
+        {
+            passwordError = "New password cannot be empty";
+            return;
+        }
+
+        if (newPassword.Length < 4)
+        {
+            passwordError = "Password must be at least 4 characters";
+            return;
+        }
+
+        if (newPassword != confirmNewPassword)
+        {
+            passwordError = "Passwords do not match";
+            return;
+        }
+
+        var success = await SecurityService.ChangePasswordAsync(oldPassword, newPassword);
+
+        if (success)
+        {
+            showPasswordDialog = false;
+            // Could show success message
+        }
+        else
+        {
+            passwordError = "Current password is incorrect";
+        }
+    }
+
+    private void Logout()
+    {
+        SecurityService.SetAuthenticated(false);
+        Navigation.NavigateTo("/login", true);
+    }
+}

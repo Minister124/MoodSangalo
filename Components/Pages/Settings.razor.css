@@ -1,0 +1,111 @@
+.settings {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+    .settings h1 {
+        margin-bottom: var(--space-8);
+    }
+
+.settings-section {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: var(--space-6);
+    margin-bottom: var(--space-6);
+}
+
+    .settings-section h2 {
+        margin-bottom: var(--space-6);
+        font-size: var(--text-xl);
+    }
+
+.setting-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-4) 0;
+}
+
+    .setting-item:not(:last-child) {
+        border-bottom: 1px solid var(--border-primary);
+        margin-bottom: var(--space-4);
+    }
+
+    .setting-item strong {
+        display: block;
+        margin-bottom: var(--space-1);
+        color: var(--text-primary);
+    }
+
+    .setting-item p {
+        color: var(--text-tertiary);
+        font-size: var(--text-sm);
+        margin: 0;
+    }
+
+.theme-buttons {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.theme-btn {
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--bg-tertiary);
+    border: 2px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    font-size: var(--text-sm);
+}
+
+    .theme-btn:hover {
+        border-color: var(--primary);
+        background-color: var(--primary-light);
+    }
+
+.form-control {
+    width: 100%;
+    padding: var(--space-3);
+    background-color: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+}
+
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: var(--z-modal);
+}
+
+.modal-content {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: var(--space-8);
+    max-width: 500px;
+    width: 90%;
+}
+
+.modal-actions {
+    display: flex;
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+}
+
+@media (max-width: 768px) {
+    .setting-item {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-4);
+    }
+}

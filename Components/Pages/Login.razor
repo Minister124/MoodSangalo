@@ -1,0 +1,115 @@
+﻿@page "/login"
+@using MoodSangalo.Services
+@inject ISecurityService SecurityService
+@inject NavigationManager Navigation
+
+<div class="login-page">
+    <div class="login-card">
+        <h1>🔒 MoodSangalo</h1>
+        <p class="login-subtitle">@(isFirstTime ? "Set up your password" : "Welcome back")</p>
+        
+        @if (errorMessage != null)
+        {
+            <div class="alert alert-error">
+                @errorMessage
+            </div>
+        }
+        
+        <EditForm Model="@this" OnValidSubmit="HandleLogin">
+            <div class="form-group">
+                <input type="password" 
+                       @bind="password" 
+                       placeholder="@(isFirstTime ? "Create password" : "Enter password")"
+                       class="password-input"
+                       autofocus />
+            </div>
+            
+            @if (isFirstTime)
+            {
+                <div class="form-group">
+                    <input type="password" 
+                           @bind="confirmPassword" 
+                           placeholder="Confirm password"
+                           class="password-input" />
+                </div>
+            }
+            
+            <button type="submit" class="btn btn-primary btn-block" disabled="@isProcessing">
+                @(isProcessing ? "Processing..." : (isFirstTime ? "Set Password" : "Unlock"))
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private string password = string.Empty;
+    private string confirmPassword = string.Empty;
+    private string? errorMessage = null;
+    private bool isFirstTime = false;
+    private bool isProcessing = false;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        // Check if already authenticated
+        if (SecurityService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+        
+        isFirstTime = !await SecurityService.HasPasswordAsync();
+    }
+    
+    private async Task HandleLogin()
+    {
+        errorMessage = null;
+        isProcessing = true;
+        
+        try
+        {
+            if (isFirstTime)
+            {
+                // Setting up new password
+                if (string.IsNullOrWhiteSpace(password))
+                {
+                    errorMessage = "Password cannot be empty";
+                    return;
+                }
+                
+                if (password.Length < 4)
+                {
+                    errorMessage = "Password must be at least 4 characters";
+                    return;
+                }
+                
+                if (password != confirmPassword)
+                {
+                    errorMessage = "Passwords do not match";
+                    return;
+                }
+                
+                await SecurityService.SetPasswordAsync(password);
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                // Verifying password
+                var isValid = await SecurityService.VerifyPasswordAsync(password);
+                
+                if (isValid)
+                {
+                    Navigation.NavigateTo("/");
+                }
+                else
+                {
+                    errorMessage = "Incorrect password";
+                    password = string.Empty;
+                }
+            }
+        }
+        finally
+        {
+            isProcessing = false;
+        }
+    }
+}

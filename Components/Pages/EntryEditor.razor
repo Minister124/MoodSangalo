@@ -1,0 +1,269 @@
+﻿@page "/entry"
+@page "/entry/{DateParam}"
+@using MoodSangalo.Data.Models
+@using MoodSangalo.Services
+@inject IJournalService JournalService
+@inject ICategoryService CategoryService
+@inject NavigationManager Navigation
+@inject ISecurityService SecurityService
+
+
+<div class="entry-editor">
+    <div class="editor-header">
+        <h1>@(isEditing ? "Edit Entry" : "New Entry")</h1>
+        <p class="entry-date">@entryDate.ToString("dddd, MMMM dd, yyyy")</p>
+    </div>
+    
+    @if (errorMessage != null)
+    {
+        <div class="alert alert-error">
+            @errorMessage
+        </div>
+    }
+    
+    <EditForm Model="@journalEntry" OnValidSubmit="HandleSubmit">
+        <div class="form-section">
+            <label>Title (Optional)</label>
+            <InputText @bind-Value="journalEntry.Title" 
+                      placeholder="Give your entry a title..." 
+                      class="title-input" />
+        </div>
+        
+        <div class="form-section">
+            <label>Category</label>
+            <select @bind="journalEntry.CategoryId" class="category-select">
+                <option value="">-- Select Category --</option>
+                @foreach (var category in categories)
+                {
+                    <option value="@category.Id">@category.Icon @category.Name</option>
+                }
+            </select>
+        </div>
+        
+        <div class="form-section">
+            <label>How are you feeling? <span class="required">*</span></label>
+            <MoodSelector SelectedMoodIds="@selectedMoodIds" 
+                         PrimaryMoodId="@primaryMoodId"
+                         OnMoodsChanged="HandleMoodsChanged"
+                         OnPrimaryChanged="HandlePrimaryChanged" />
+            @if (showMoodError)
+            {
+                <small class="error-text">Please select at least one mood</small>
+            }
+        </div>
+        
+        <div class="form-section">
+            <label>Tags</label>
+            <TagSelector SelectedTagIds="@selectedTagIds"
+                        OnTagsChanged="HandleTagsChanged" />
+        </div>
+        
+        <div class="form-section">
+            <label>Your Thoughts <span class="required">*</span></label>
+            <MarkdownEditor Content="@journalEntry.Content"
+                           ContentChanged="HandleContentChanged" />
+            @if (showContentError)
+            {
+                <small class="error-text">Please write something</small>
+            }
+        </div>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                @(isSaving ? "Saving..." : "Save Entry")
+            </button>
+            <button type="button" class="btn btn-secondary" @onclick="Cancel">
+                Cancel
+            </button>
+            @if (isEditing)
+            {
+                <button type="button" class="btn btn-ghost" style="color: var(--danger)" @onclick="ShowDeleteConfirm">
+                    Delete Entry
+                </button>
+            }
+        </div>
+    </EditForm>
+    
+    @if (showDeleteDialog)
+    {
+        <div class="modal-overlay" @onclick="HideDeleteConfirm">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <h3>Delete Entry?</h3>
+                <p>Are you sure you want to delete this entry? This action cannot be undone.</p>
+                <div class="modal-actions">
+                    <button class="btn btn-danger" @onclick="DeleteEntry">Delete</button>
+                    <button class="btn btn-secondary" @onclick="HideDeleteConfirm">Cancel</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public string? DateParam { get; set; }
+    
+    private JournalEntry journalEntry = new() { Content = "", Id = Guid.NewGuid() };
+    private DateOnly entryDate;
+    private bool isEditing = false;
+    private bool isSaving = false;
+    private string? errorMessage = null;
+    private bool showMoodError = false;
+    private bool showContentError = false;
+    private bool showDeleteDialog = false;
+    
+    private List<int> selectedMoodIds = new();
+    private int? primaryMoodId;
+    private List<int> selectedTagIds = new();
+    private List<Category> categories = new();
+    
+    protected override async Task OnInitializedAsync()
+    {
+        // Check authentication status
+        var hasPassword = await SecurityService.HasPasswordAsync();
+
+        if (!hasPassword)
+        {
+            // First time - no password set, go to setup
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        if (!SecurityService.IsAuthenticated)
+        {
+            // Password exists but not authenticated
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        // Load categories
+        categories = await CategoryService.GetAllCategoriesAsync();
+        
+        // Determine entry date
+        entryDate = string.IsNullOrEmpty(DateParam) 
+            ? DateOnly.FromDateTime(DateTime.Now)
+            : DateOnly.Parse(DateParam);
+        
+        // Try to load existing entry
+        var existing = await JournalService.GetEntryByDateAsync(entryDate);
+        if (existing != null)
+        {
+            journalEntry = existing;
+            isEditing = true;
+            
+            // Load moods
+            selectedMoodIds = existing.EntryMoods.Select(em => em.MoodId).ToList();
+            primaryMoodId = existing.EntryMoods.FirstOrDefault(em => em.IsPrimary)?.MoodId;
+            
+            // Load tags
+            selectedTagIds = existing.Tags.Select(t => t.Id).ToList();
+        }
+        else
+        {
+            journalEntry.Date = entryDate;
+        }
+    }
+    
+    private void HandleMoodsChanged(List<int> moods)
+    {
+        selectedMoodIds = moods;
+        showMoodError = false;
+    }
+    
+    private void HandlePrimaryChanged(int moodId)
+    {
+        primaryMoodId = moodId;
+    }
+    
+    private void HandleTagsChanged(List<int> tags)
+    {
+        selectedTagIds = tags;
+    }
+    
+    private void HandleContentChanged(string content)
+    {
+        journalEntry.Content = content;
+        showContentError = false;
+    }
+    
+    private async Task HandleSubmit()
+    {
+        // Validate
+        errorMessage = null;
+        showMoodError = false;
+        showContentError = false;
+        
+        if (!primaryMoodId.HasValue || !selectedMoodIds.Any())
+        {
+            showMoodError = true;
+            errorMessage = "Please select at least one mood";
+            return;
+        }
+        
+        if (string.IsNullOrWhiteSpace(journalEntry.Content))
+        {
+            showContentError = true;
+            errorMessage = "Please write something in your entry";
+            return;
+        }
+        
+        try
+        {
+            isSaving = true;
+            
+            if (isEditing)
+            {
+                await JournalService.UpdateEntryAsync(
+                    journalEntry, 
+                    selectedMoodIds, 
+                    primaryMoodId.Value, 
+                    selectedTagIds);
+            }
+            else
+            {
+                await JournalService.CreateEntryAsync(
+                    journalEntry, 
+                    selectedMoodIds, 
+                    primaryMoodId.Value, 
+                    selectedTagIds);
+            }
+            
+            Navigation.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving entry: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+    
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/");
+    }
+    
+    private void ShowDeleteConfirm()
+    {
+        showDeleteDialog = true;
+    }
+    
+    private void HideDeleteConfirm()
+    {
+        showDeleteDialog = false;
+    }
+    
+    private async Task DeleteEntry()
+    {
+        try
+        {
+            await JournalService.DeleteEntryAsync(journalEntry.Id);
+            Navigation.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error deleting entry: {ex.Message}";
+            showDeleteDialog = false;
+        }
+    }
+}

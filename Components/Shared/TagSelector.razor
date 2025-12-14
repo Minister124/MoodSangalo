@@ -1,0 +1,116 @@
+﻿@using MoodSangalo.Data.Models
+@using MoodSangalo.Services
+@inject ITagService TagService
+
+<div class="tag-selector">
+    <h4>Tags</h4>
+
+    <div class="tag-input-section">
+        <input type="text"
+               @bind="newTagName"
+               @bind:event="oninput"
+               placeholder="Search or create new tag..."
+               class="tag-search-input" />
+
+        @if (!string.IsNullOrWhiteSpace(newTagName) && !allTags.Any(t => t.Name.Equals(newTagName, StringComparison.OrdinalIgnoreCase)))
+        {
+            <button type="button" class="btn-create-tag" @onclick="CreateCustomTag">
+                + Create "@newTagName"
+            </button>
+        }
+    </div>
+
+    <div class="tags-container">
+        @foreach (var tag in GetFilteredTags())
+        {
+            <button type="button"
+                    class="tag-chip @(IsSelected(tag.Id) ? "selected" : "")"
+                    style="border-color: @tag.Color"
+                    @onclick="() => ToggleTag(tag.Id)">
+                @tag.Name
+                @if (IsSelected(tag.Id))
+                {
+                    <span class="check-icon">✓</span>
+                }
+            </button>
+        }
+    </div>
+
+    @if (SelectedTagIds.Any())
+    {
+        <div class="selected-tags-info">
+            <small>@SelectedTagIds.Count tag(s) selected</small>
+            <button type="button" class="btn-clear" @onclick="ClearAll">Clear All</button>
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public List<int> SelectedTagIds { get; set; } = new();
+    [Parameter] public EventCallback<List<int>> OnTagsChanged { get; set; }
+
+    private List<Tag> allTags = new();
+    private string newTagName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTags();
+    }
+
+    private async Task LoadTags()
+    {
+        allTags = await TagService.GetAllTagsAsync();
+    }
+
+    private List<Tag> GetFilteredTags()
+    {
+        if (string.IsNullOrWhiteSpace(newTagName))
+            return allTags;
+
+        return allTags.Where(t => t.Name.Contains(newTagName, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private bool IsSelected(int tagId)
+    {
+        return SelectedTagIds.Contains(tagId);
+    }
+
+    private async Task ToggleTag(int tagId)
+    {
+        if (SelectedTagIds.Contains(tagId))
+        {
+            SelectedTagIds.Remove(tagId);
+        }
+        else
+        {
+            SelectedTagIds.Add(tagId);
+        }
+
+        await OnTagsChanged.InvokeAsync(SelectedTagIds);
+    }
+
+    private async Task CreateCustomTag()
+    {
+        if (string.IsNullOrWhiteSpace(newTagName))
+            return;
+
+        // Generate random color for custom tag
+        var colors = new[] { "#3b82f6", "#8b5cf6", "#ec4899", "#f59e0b", "#10b981", "#ef4444" };
+        var random = new Random();
+        var color = colors[random.Next(colors.Length)];
+
+        var newTag = await TagService.CreateCustomTagAsync(newTagName.Trim(), color);
+
+        await LoadTags();
+        newTagName = string.Empty;
+
+        // Auto-select the newly created tag
+        SelectedTagIds.Add(newTag.Id);
+        await OnTagsChanged.InvokeAsync(SelectedTagIds);
+    }
+
+    private async Task ClearAll()
+    {
+        SelectedTagIds.Clear();
+        await OnTagsChanged.InvokeAsync(SelectedTagIds);
+    }
+}

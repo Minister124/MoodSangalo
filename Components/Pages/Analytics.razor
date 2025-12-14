@@ -1,0 +1,87 @@
+﻿@page "/analytics"
+@using MoodSangalo.Services
+@inject ISecurityService SecurityService
+@inject NavigationManager Navigation
+@inject IAnalyticsService AnalyticsService
+@inject IStreakService StreakService
+
+
+<div class="analytics">
+    <h1>Analytics & Insights</h1>
+
+    <div class="stats-row">
+        <div class="stat-card">
+            <h3>@currentStreak Days</h3>
+            <p>Current Streak</p>
+        </div>
+        <div class="stat-card">
+            <h3>@longestStreak Days</h3>
+            <p>Longest Streak</p>
+        </div>
+        <div class="stat-card">
+            <h3>@avgWordCount</h3>
+            <p>Avg Word Count</p>
+        </div>
+    </div>
+
+    <div class="mood-distribution">
+        <h2>Mood Distribution</h2>
+        @if (moodDist != null)
+        {
+            <div class="mood-bars">
+                <div class="mood-bar">
+                    <span>Positive</span>
+                    <div class="bar-container">
+                        <div class="bar positive" style="width: @(moodDist.PositivePercentage)%"></div>
+                    </div>
+                    <span>@moodDist.PositivePercentage%</span>
+                </div>
+                <div class="mood-bar">
+                    <span>Neutral</span>
+                    <div class="bar-container">
+                        <div class="bar neutral" style="width: @(moodDist.NeutralPercentage)%"></div>
+                    </div>
+                    <span>@moodDist.NeutralPercentage%</span>
+                </div>
+                <div class="mood-bar">
+                    <span>Negative</span>
+                    <div class="bar-container">
+                        <div class="bar negative" style="width: @(moodDist.NegativePercentage)%"></div>
+                    </div>
+                    <span>@moodDist.NegativePercentage%</span>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+@code {
+    private int currentStreak;
+    private int longestStreak;
+    private double avgWordCount;
+    private MoodDistribution? moodDist;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check authentication status
+        var hasPassword = await SecurityService.HasPasswordAsync();
+
+        if (!hasPassword)
+        {
+            // First time - no password set, go to setup
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        if (!SecurityService.IsAuthenticated)
+        {
+            // Password exists but not authenticated
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        currentStreak = await StreakService.GetCurrentStreakAsync();
+        longestStreak = await StreakService.GetLongestStreakAsync();
+        avgWordCount = await AnalyticsService.GetAverageWordCountAsync();
+        moodDist = await AnalyticsService.GetMoodDistributionAsync();
+    }
+}
