@@ -115,3 +115,119 @@
             font-size: var(--text-sm);
         }
 }
+
+.analytics-section {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: var(--space-8);
+    margin-top: var(--space-8);
+}
+
+    .analytics-section h2 {
+        margin-bottom: var(--space-6);
+        font-size: var(--text-2xl);
+    }
+
+.no-data {
+    color: var(--text-tertiary);
+    font-style: italic;
+    text-align: center;
+    padding: var(--space-6);
+}
+/* Mood Frequency */
+.mood-frequency-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.freq-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    background-color: var(--bg-tertiary);
+    border-radius: var(--radius-md);
+}
+
+.freq-emoji {
+    font-size: var(--text-2xl);
+}
+
+.freq-name {
+    flex: 1;
+    font-weight: var(--font-medium);
+}
+
+.freq-count {
+    color: var(--text-tertiary);
+    font-size: var(--text-sm);
+}
+/* Tag Stats */
+.tag-stats-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.tag-stat-item {
+    display: grid;
+    grid-template-columns: 120px 1fr 60px;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.tag-stat-name {
+    font-weight: var(--font-medium);
+}
+
+.tag-stat-bar {
+    height: 24px;
+    background-color: var(--bg-tertiary);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+}
+
+.tag-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
+    transition: width var(--transition-base);
+}
+
+.tag-stat-count {
+    text-align: right;
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
+}
+/* Category Stats */
+.category-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--space-4);
+}
+
+.category-card {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    background-color: var(--bg-tertiary);
+    border-radius: var(--radius-md);
+}
+
+.cat-icon {
+    font-size: var(--text-4xl);
+}
+
+.cat-info strong {
+    display: block;
+    font-size: var(--text-base);
+    margin-bottom: var(--space-1);
+}
+
+.cat-info p {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
+}

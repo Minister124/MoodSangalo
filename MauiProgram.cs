@@ -42,6 +42,7 @@ namespace MoodSangalo
             builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
             builder.Services.AddScoped<ISearchService, SearchService>();
             builder.Services.AddSingleton<ISecurityService, SecurityService>();
+            builder.Services.AddScoped<IExportService, ExportService>();
 
 #if DEBUG
     		builder.Services.AddBlazorWebViewDeveloperTools();

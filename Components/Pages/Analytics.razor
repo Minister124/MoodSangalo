@@ -1,14 +1,14 @@
 ﻿@page "/analytics"
 @using MoodSangalo.Services
+@using MoodSangalo.Data.Models
 @inject ISecurityService SecurityService
 @inject NavigationManager Navigation
 @inject IAnalyticsService AnalyticsService
 @inject IStreakService StreakService
 
-
 <div class="analytics">
     <h1>Analytics & Insights</h1>
-
+    <!-- Stats Row -->
     <div class="stats-row">
         <div class="stat-card">
             <h3>@currentStreak Days</h3>
@@ -19,11 +19,15 @@
             <p>Longest Streak</p>
         </div>
         <div class="stat-card">
-            <h3>@avgWordCount</h3>
+            <h3>@missedDaysCount</h3>
+            <p>Missed Days (Last 30)</p>
+        </div>
+        <div class="stat-card">
+            <h3>@((int)avgWordCount)</h3>
             <p>Avg Word Count</p>
         </div>
     </div>
-
+    <!-- Mood Distribution -->
     <div class="mood-distribution">
         <h2>Mood Distribution</h2>
         @if (moodDist != null)
@@ -53,35 +57,104 @@
             </div>
         }
     </div>
+    <!-- Most Frequent Moods -->
+    <div class="analytics-section">
+        <h2>Most Frequent Moods</h2>
+        @if (topMoods.Any())
+        {
+            <div class="mood-frequency-list">
+                @foreach (var mood in topMoods)
+                {
+                    <div class="freq-item">
+                        <span class="freq-emoji">@mood.Emoji</span>
+                        <span class="freq-name">@mood.MoodName</span>
+                        <span class="freq-count">@mood.Count entries</span>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="no-data">No mood data yet</p>
+        }
+    </div>
+    <!-- Most Used Tags -->
+    <div class="analytics-section">
+        <h2>Most Used Tags</h2>
+        @if (tagStats.Any())
+        {
+            <div class="tag-stats-list">
+                @foreach (var tag in tagStats)
+                {
+                    <div class="tag-stat-item">
+                        <span class="tag-stat-name">@tag.TagName</span>
+                        <div class="tag-stat-bar">
+                            <div class="tag-bar-fill" style="width: @tag.Percentage%"></div>
+                        </div>
+                        <span class="tag-stat-count">@tag.Count</span>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="no-data">No tags used yet</p>
+        }
+    </div>
+    <!-- Category Breakdown -->
+    <div class="analytics-section">
+        <h2>Category Breakdown</h2>
+        @if (categoryStats.Any())
+        {
+            <div class="category-stats-grid">
+                @foreach (var cat in categoryStats)
+                {
+                    <div class="category-card">
+                        <div class="cat-icon">@cat.Icon</div>
+                        <div class="cat-info">
+                            <strong>@cat.CategoryName</strong>
+                            <p>@cat.Count entries (@cat.Percentage%)</p>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="no-data">No categorized entries yet</p>
+        }
+    </div>
 </div>
 @code {
     private int currentStreak;
     private int longestStreak;
+    private int missedDaysCount;
     private double avgWordCount;
     private MoodDistribution? moodDist;
-
+    private List<MoodFrequency> topMoods = new();
+    private List<TagStats> tagStats = new();
+    private List<CategoryStats> categoryStats = new();
     protected override async Task OnInitializedAsync()
     {
-        // Check authentication status
+        // Auth check
         var hasPassword = await SecurityService.HasPasswordAsync();
-
-        if (!hasPassword)
+        if (!hasPassword || !SecurityService.IsAuthenticated)
         {
-            // First time - no password set, go to setup
             Navigation.NavigateTo("/login", true);
             return;
         }
-
-        if (!SecurityService.IsAuthenticated)
-        {
-            // Password exists but not authenticated
-            Navigation.NavigateTo("/login", true);
-            return;
-        }
-
+        // Load all analytics
         currentStreak = await StreakService.GetCurrentStreakAsync();
         longestStreak = await StreakService.GetLongestStreakAsync();
+        // Get missed days in last 30 days
+        var endDate = DateOnly.FromDateTime(DateTime.Today);
+        var startDate = endDate.AddDays(-30);
+        var missedDays = await StreakService.GetMissedDaysAsync(startDate, endDate);
+        missedDaysCount = missedDays.Count;
         avgWordCount = await AnalyticsService.GetAverageWordCountAsync();
         moodDist = await AnalyticsService.GetMoodDistributionAsync();
+        topMoods = await AnalyticsService.GetTopMoodsAsync(5);
+        tagStats = await AnalyticsService.GetTagStatsAsync(10);
+        categoryStats = await AnalyticsService.GetCategoryStatsAsync();
     }
 }

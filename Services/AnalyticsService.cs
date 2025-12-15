@@ -34,9 +34,7 @@ namespace MoodSangalo.Services
                     PositiveCount = 0,
                     NeutralCount = 0,
                     NegativeCount = 0,
-                    PositivePercentage = 0,
-                    NeutralPercentage = 0,
-                    NegativePercentage = 0
+                    TotalEntries = 0
                 };
             }
             var positiveCount = moods.Count(m => m.Mood.Category == MoodCategory.Positive);
@@ -47,9 +45,7 @@ namespace MoodSangalo.Services
                 PositiveCount = positiveCount,
                 NeutralCount = neutralCount,
                 NegativeCount = negativeCount,
-                PositivePercentage = Math.Round((double)positiveCount / total * 100, 1),
-                NeutralPercentage = Math.Round((double)neutralCount / total * 100, 1),
-                NegativePercentage = Math.Round((double)negativeCount / total * 100, 1)
+                TotalEntries = total
             };
         }
         public async Task<Mood?> GetMostFrequentMoodAsync(
@@ -96,7 +92,7 @@ namespace MoodSangalo.Services
                 {
                     TagName = g.Key.Name,
                     Count = g.Count(),
-                    Color = g.Key.Color
+                    Percentage = 0 
                 })
                 .OrderByDescending(ts => ts.Count)
                 .Take(topCount)
@@ -129,6 +125,52 @@ namespace MoodSangalo.Services
                 return 0;
             var totalWords = await query.SumAsync(e => e.WordCount);
             return Math.Round((double)totalWords / count, 1);
+        }
+
+        public async Task<List<MoodFrequency>> GetTopMoodsAsync(int count = 5)
+        {
+            var topMoods = await _context.EntryMoods
+                .Include(em => em.Mood)
+                .GroupBy(em => em.Mood)
+                .Select(g => new MoodFrequency
+                {
+                    MoodName = g.Key.Name,
+                    Emoji = g.Key.Emoji,
+                    Count = g.Count()
+                })
+                .OrderByDescending(x => x.Count)
+                .Take(count)
+                .ToListAsync();
+            return topMoods;
+        }
+        public async Task<List<CategoryStats>> GetCategoryStatsAsync()
+        {
+            var totalEntries = await _context.JournalEntries.CountAsync();
+            var stats = await _context.JournalEntries
+                .Include(e => e.Category)
+                .Where(e => e.CategoryId.HasValue)
+                .GroupBy(e => e.Category)
+                .Select(g => new CategoryStats
+                {
+                    CategoryName = g.Key!.Name,
+                    Icon = g.Key.Icon,
+                    Count = g.Count(),
+                    Percentage = totalEntries > 0 ? Math.Round((double)g.Count() / totalEntries * 100, 1) : 0
+                })
+                .OrderByDescending(x => x.Count)
+                .ToListAsync();
+            return stats;
+        }
+        public async Task<List<TagStats>> GetTagStatsAsync(int topCount = 10)
+        {
+            return await GetMostUsedTagsAsync(topCount);
+        }
+
+        public async Task<Dictionary<DateOnly, int>> GetWordCountTrendAsync(int days = 30)
+        {
+            var endDate = DateOnly.FromDateTime(DateTime.Today);
+            var startDate = endDate.AddDays(-days + 1);
+            return await GetWordCountTrendsAsync(startDate, endDate);
         }
     }
 }

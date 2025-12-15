@@ -3,6 +3,8 @@
 @inject ISecurityService SecurityService
 @inject NavigationManager Navigation
 @inject ISecurityService SecurityService
+@inject IExportService ExportService
+@inject IJSRuntime JS
 
 <div class="settings">
     <h1>Settings</h1>
@@ -38,6 +40,44 @@
                 Change
             </button>
         </div>
+    </div>
+
+    <!-- Export Section -->
+    <div class="settings-section">
+        <h2>📄 Export Journal</h2>
+        <div class="export-options">
+            <div class="export-item">
+                <div>
+                    <strong>Daily Export</strong>
+                    <p>Export today's journal entry as PDF</p>
+                </div>
+                <button class="btn btn-ghost" @onclick="ExportDaily" disabled="@isExporting">
+                    📥 Today
+                </button>
+            </div>
+            <div class="export-item">
+                <div>
+                    <strong>Weekly Export</strong>
+                    <p>Export this week's entries as PDF</p>
+                </div>
+                <button class="btn btn-ghost" @onclick="ExportWeekly" disabled="@isExporting">
+                    📥 This Week
+                </button>
+            </div>
+            <div class="export-item">
+                <div>
+                    <strong>Monthly Export</strong>
+                    <p>Export this month's entries as PDF</p>
+                </div>
+                <button class="btn btn-ghost" @onclick="ExportMonthly" disabled="@isExporting">
+                    📥 This Month
+                </button>
+            </div>
+        </div>
+        @if (exportMessage != null)
+        {
+            <div class="export-message">@exportMessage</div>
+        }
     </div>
 
     <!-- About Section -->
@@ -100,6 +140,67 @@
     private string newPassword = string.Empty;
     private string confirmNewPassword = string.Empty;
     private string? passwordError = null;
+    private bool isExporting = false;
+    private string? exportMessage = null;
+
+    private async Task ExportDaily()
+    {
+        await ExportPdf("daily");
+    }
+    private async Task ExportWeekly()
+    {
+        await ExportPdf("weekly");
+    }
+    private async Task ExportMonthly()
+    {
+        await ExportPdf("monthly");
+    }
+    private async Task ExportPdf(string period)
+    {
+        try
+        {
+            isExporting = true;
+            exportMessage = "Generating PDF...";
+            StateHasChanged();
+            byte[] pdfBytes;
+            string filename;
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            switch (period)
+            {
+                case "daily":
+                    pdfBytes = await ExportService.ExportDailyAsync(today);
+                    filename = $"journal-{today:yyyy-MM-dd}.pdf";
+                    break;
+                case "weekly":
+                    pdfBytes = await ExportService.ExportWeeklyAsync(today);
+                    filename = $"journal-week-{today:yyyy-MM-dd}.pdf";
+                    break;
+                case "monthly":
+                    pdfBytes = await ExportService.ExportMonthlyAsync(today.Year, today.Month);
+                    filename = $"journal-{today:yyyy-MM}.pdf";
+                    break;
+                default:
+                    return;
+            }
+            // Download PDF
+            var base64 = Convert.ToBase64String(pdfBytes);
+            await JS.InvokeVoidAsync("downloadFile", filename, $"data:application/pdf;base64,{base64}");
+            exportMessage = "✓ PDF downloaded successfully!";
+        }
+        catch (Exception ex)
+        {
+            exportMessage = $"❌ Error: {ex.Message}";
+        }
+        finally
+        {
+            isExporting = false;
+            StateHasChanged();
+            // Clear message after 3 seconds
+            await Task.Delay(3000);
+            exportMessage = null;
+            StateHasChanged();
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
